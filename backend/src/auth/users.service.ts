@@ -10,6 +10,8 @@ export interface User {
   role: 'ADMIN' | 'STAFF';
 }
 
+export type UserSummary = Omit<User, 'passwordHash'>;
+
 export interface LoginActivity {
   id: number;
   userId: number;
@@ -48,11 +50,12 @@ export class UsersService {
   }
 
   async create(username: string, email: string, password: string, role: 'ADMIN' | 'STAFF' = 'STAFF'): Promise<User> {
+    const finalUsername = username?.trim() || email.split('@')[0];
     const passwordHash = await bcrypt.hash(password, 10);
     const [user] = await this.dataSource.query(
       `INSERT INTO users (username, email, password_hash, role) VALUES ($1, $2, $3, $4)
        RETURNING id, username, email, password_hash AS "passwordHash", role`,
-      [username, email, passwordHash, role],
+      [finalUsername, email, passwordHash, role],
     );
     return user;
   }
@@ -87,9 +90,9 @@ export class UsersService {
     return rows;
   }
 
-  async getAllUsers(): Promise<User[]> {
+  async getAllUsers(): Promise<UserSummary[]> {
     const users = await this.dataSource.query(
-      `SELECT id, username, email, password_hash AS "passwordHash", role FROM users ORDER BY created_at DESC`,
+      `SELECT id, username, email, role FROM users ORDER BY created_at DESC`,
     );
     return users;
   }

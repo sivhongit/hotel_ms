@@ -6,6 +6,7 @@ import { DashboardModule } from './dashboard/dashboard.module.js';
 import { BookingsModule } from './bookings/bookings.module.js';
 import { GuestsModule } from './guests/guests.module.js';
 import { BillingModule } from './billing/billing.module.js';
+import { ReportsModule } from './reports/reports.module.js';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 
@@ -36,6 +37,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     BookingsModule,
     GuestsModule,
     BillingModule,
+    ReportsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

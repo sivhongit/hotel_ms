@@ -111,4 +111,48 @@ export class GuestsService {
     if (!deleted) throw new NotFoundException('Guest not found');
     return { success: true };
   }
+
+  async getGuestHistory(id: number) {
+    await this.findOne(id);
+
+    const [reservations, payments] = await Promise.all([
+      this.dataSource.query(
+        `SELECT
+           res.id,
+           r.room_number AS "roomNumber",
+           rt.name AS "roomTypeName",
+           res.check_in AS "checkIn",
+           res.check_out AS "checkOut",
+           res.status,
+           COALESCE(i.total_amount, 0)::text AS "totalAmount",
+           COALESCE(i.paid_amount, 0)::text AS "paidAmount"
+         FROM reservations res
+         JOIN rooms r ON r.id = res.room_id
+         JOIN room_types rt ON rt.id = r.room_type_id
+         LEFT JOIN invoices i ON i.reservation_id = res.id
+         WHERE res.guest_id = $1
+         ORDER BY res.check_in DESC`,
+        [id],
+      ),
+      this.dataSource.query(
+        `SELECT
+           i.id AS "invoiceId",
+           res.id AS "reservationId",
+           r.room_number AS "roomNumber",
+           i.total_amount::text AS "totalAmount",
+           i.paid_amount::text AS "paidAmount",
+           i.payment_method AS "paymentMethod",
+           i.payment_status AS "paymentStatus",
+           res.created_at AS "createdAt"
+         FROM invoices i
+         JOIN reservations res ON res.id = i.reservation_id
+         JOIN rooms r ON r.id = res.room_id
+         WHERE res.guest_id = $1
+         ORDER BY res.created_at DESC`,
+        [id],
+      ),
+    ]);
+
+    return { reservations, payments };
+  }
 }

@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { BedDouble, Lock, Mail, User, Sun, Moon } from 'lucide-react';
+import { isAxiosError } from 'axios';
 import { useAuth } from '../hooks/useAuth';
 import { useTheme } from '../hooks/useTheme';
 
@@ -38,8 +39,11 @@ export default function RegisterPage() {
     try {
       await register(username, email, password);
       navigate('/');
-    } catch (err: any) {
-      setError(err.response?.data?.message || 'Registration failed. Please try again.');
+    } catch (err: unknown) {
+      const message = isAxiosError<{ message?: string }>(err)
+        ? err.response?.data?.message
+        : undefined;
+      setError(message || 'Registration failed. Please try again.');
     } finally {
       setLoading(false);
     }

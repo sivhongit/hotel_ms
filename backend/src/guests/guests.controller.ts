@@ -1,6 +1,8 @@
 import { Controller, Get, Post, Put, Delete, Param, Body, HttpCode } from '@nestjs/common';
+import { Can } from '@nestjs/authorization';
 import { GuestsService } from './guests.service.js';
 
+@Can.Anyone()
 @Controller('guests')
 export class GuestsController {
   constructor(private readonly guestsService: GuestsService) {}
@@ -41,6 +43,11 @@ export class GuestsController {
     }>,
   ) {
     return this.guestsService.update(Number(id), dto);
+  }
+
+  @Get(':id/history')
+  async getGuestHistory(@Param('id') id: string) {
+    return this.guestsService.getGuestHistory(Number(id));
   }
 
   @Delete(':id')

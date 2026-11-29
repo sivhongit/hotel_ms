@@ -1,10 +1,14 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { X } from 'lucide-react';
 import api from '../services/api';
-import type { GuestItem } from '../types/hostel';
+import type { GuestItem, GuestHistory } from '../types/hostel';
 
 export default function GuestsPage() {
   const [guests, setGuests] = useState<GuestItem[]>([]);
   const [editingId, setEditingId] = useState<number | null>(null);
+  const [viewingHistoryId, setViewingHistoryId] = useState<number | null>(null);
+  const [guestHistory, setGuestHistory] = useState<GuestHistory | null>(null);
+  const [historyLoading, setHistoryLoading] = useState(false);
 
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
@@ -62,6 +66,24 @@ export default function GuestsPage() {
     setMessage('');
     setError('');
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleViewHistory = async (id: number) => {
+    setViewingHistoryId(id);
+    setHistoryLoading(true);
+    try {
+      const { data } = await api.get<GuestHistory>(`/guests/${id}/history`);
+      setGuestHistory(data);
+    } catch {
+      setError('Failed to load guest history.');
+    } finally {
+      setHistoryLoading(false);
+    }
+  };
+
+  const closeHistory = () => {
+    setViewingHistoryId(null);
+    setGuestHistory(null);
   };
 
   const handleSubmit = async (e: FormEvent) => {
@@ -229,6 +251,13 @@ export default function GuestsPage() {
                 <td className="px-4 py-3 text-muted-foreground">{g.email || '—'}</td>
                 <td className="px-4 py-3 text-right">
                   <button
+                    onClick={() => handleViewHistory(g.id)}
+                    disabled={historyLoading && viewingHistoryId === g.id}
+                    className="rounded-md bg-sky-500/15 border border-sky-500/30 px-2.5 py-1 text-xs text-sky-600 hover:bg-sky-500/25 cursor-pointer font-medium disabled:opacity-50 mr-2"
+                  >
+                    {historyLoading && viewingHistoryId === g.id ? 'Loading...' : 'History'}
+                  </button>
+                  <button
                     onClick={() => handleStartEdit(g)}
                     className="rounded-md bg-primary/15 border border-primary/30 px-2.5 py-1 text-xs text-primary hover:bg-primary/25 cursor-pointer font-medium"
                   >
@@ -240,6 +269,166 @@ export default function GuestsPage() {
           </tbody>
         </table>
       </div>
+
+      {viewingHistoryId !== null && guestHistory && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50"
+          onClick={closeHistory}
+        >
+          <div
+            className="w-full max-w-4xl max-h-[80vh] bg-card rounded-xl border border-border shadow-xl overflow-hidden flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-5 py-4 border-b border-border">
+              <h3 className="text-lg font-semibold text-foreground">
+                Guest History — #{viewingHistoryId}
+              </h3>
+              <button
+                onClick={closeHistory}
+                className="rounded-md p-1 hover:bg-accent text-muted-foreground"
+                aria-label="Close"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto p-5 space-y-6">
+              <div>
+                <h4 className="text-sm font-medium text-foreground mb-3">Reservations</h4>
+                {guestHistory.reservations.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">No reservations found.</p>
+                ) : (
+                  <div className="rounded-lg border border-border overflow-x-auto">
+                    <table className="w-full text-sm text-left">
+                      <thead className="bg-muted/50 border-b border-border">
+                        <tr className="text-xs uppercase text-muted-foreground">
+                          <th className="px-3 py-2">ID</th>
+                          <th className="px-3 py-2">Room</th>
+                          <th className="px-3 py-2">Room Type</th>
+                          <th className="px-3 py-2">Check-in</th>
+                          <th className="px-3 py-2">Check-out</th>
+                          <th className="px-3 py-2">Status</th>
+                          <th className="px-3 py-2 text-right">Total</th>
+                          <th className="px-3 py-2 text-right">Paid</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-border">
+                        {guestHistory.reservations.map((b) => (
+                          <tr key={b.id} className="hover:bg-accent/50">
+                            <td className="px-3 py-2 font-mono text-xs text-muted-foreground">#{b.id}</td>
+                            <td className="px-3 py-2 text-foreground">{b.roomNumber}</td>
+                            <td className="px-3 py-2 text-muted-foreground">{b.roomTypeName}</td>
+                            <td className="px-3 py-2 text-muted-foreground">
+                              {new Date(b.checkIn).toLocaleDateString()}
+                            </td>
+                            <td className="px-3 py-2 text-muted-foreground">
+                              {new Date(b.checkOut).toLocaleDateString()}
+                            </td>
+                            <td className="px-3 py-2">
+                              <span
+                                className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${
+                                  b.status === 'CONFIRMED'
+                                    ? 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300'
+                                    : b.status === 'CHECKED_IN'
+                                    ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300'
+                                    : b.status === 'CHECKED_OUT'
+                                    ? 'bg-slate-100 text-slate-700 dark:bg-slate-900/30 dark:text-slate-300'
+                                    : 'bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-300'
+                                }`}
+                              >
+                                {b.status}
+                              </span>
+                            </td>
+                            <td className="px-3 py-2 text-right text-foreground">
+                              {Number(b.totalAmount).toLocaleString(undefined, {
+                                minimumFractionDigits: 2,
+                                maximumFractionDigits: 2,
+                              })}
+                            </td>
+                            <td className="px-3 py-2 text-right text-foreground">
+                              {Number(b.paidAmount).toLocaleString(undefined, {
+                                minimumFractionDigits: 2,
+                                maximumFractionDigits: 2,
+                              })}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <h4 className="text-sm font-medium text-foreground mb-3">Payments</h4>
+                {guestHistory.payments.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">No payments found.</p>
+                ) : (
+                  <div className="rounded-lg border border-border overflow-x-auto">
+                    <table className="w-full text-sm text-left">
+                      <thead className="bg-muted/50 border-b border-border">
+                        <tr className="text-xs uppercase text-muted-foreground">
+                          <th className="px-3 py-2">Invoice</th>
+                          <th className="px-3 py-2">Booking</th>
+                          <th className="px-3 py-2">Room</th>
+                          <th className="px-3 py-2">Date</th>
+                          <th className="px-3 py-2">Method</th>
+                          <th className="px-3 py-2">Status</th>
+                          <th className="px-3 py-2 text-right">Total</th>
+                          <th className="px-3 py-2 text-right">Paid</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-border">
+                        {guestHistory.payments.map((p) => (
+                          <tr key={p.invoiceId} className="hover:bg-accent/50">
+                            <td className="px-3 py-2 font-mono text-xs text-muted-foreground">
+                              #{p.invoiceId}
+                            </td>
+                            <td className="px-3 py-2 font-mono text-xs text-muted-foreground">
+                              #{p.reservationId}
+                            </td>
+                            <td className="px-3 py-2 text-foreground">{p.roomNumber}</td>
+                            <td className="px-3 py-2 text-muted-foreground">
+                              {new Date(p.createdAt).toLocaleDateString()}
+                            </td>
+                            <td className="px-3 py-2 text-muted-foreground">
+                              {p.paymentMethod || '—'}
+                            </td>
+                            <td className="px-3 py-2">
+                              <span
+                                className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${
+                                  p.paymentStatus === 'COMPLETED'
+                                    ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300'
+                                    : p.paymentStatus === 'PARTIAL'
+                                    ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300'
+                                    : 'bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-300'
+                                }`}
+                              >
+                                {p.paymentStatus}
+                              </span>
+                            </td>
+                            <td className="px-3 py-2 text-right text-foreground">
+                              {Number(p.totalAmount).toLocaleString(undefined, {
+                                minimumFractionDigits: 2,
+                                maximumFractionDigits: 2,
+                              })}
+                            </td>
+                            <td className="px-3 py-2 text-right text-foreground">
+                              {Number(p.paidAmount).toLocaleString(undefined, {
+                                minimumFractionDigits: 2,
+                                maximumFractionDigits: 2,
+                              })}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

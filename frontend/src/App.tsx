@@ -1,21 +1,38 @@
 import { type ReactNode } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, NavLink, useLocation } from 'react-router-dom';
-import { BedDouble, LayoutDashboard, CalendarCheck, Users, Receipt, LogOut, Sun, Moon } from 'lucide-react';
+import {
+  BedDouble,
+  LayoutDashboard,
+  CalendarCheck,
+  Users,
+  Receipt,
+  BarChart3,
+  ShieldCheck,
+  LogOut,
+  Sun,
+  Moon,
+} from 'lucide-react';
 import { AuthProvider } from './context/AuthContext';
 import { useAuth } from './hooks/useAuth';
 import { useTheme } from './hooks/useTheme';
 import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
 import DashboardPage from './pages/DashboardPage';
+import ReservationsPage from './pages/ReservationsPage';
 import BookingsPage from './pages/BookingsPage';
 import GuestsPage from './pages/GuestsPage';
 import BillingPage from './pages/BillingPage';
+import AdminPage from './pages/AdminPage';
+import RoomsPage from './pages/RoomsPage';
+import ReportsPage from './pages/ReportsPage';
 
 const navItems = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
-  { to: '/bookings', label: 'Bookings', icon: CalendarCheck, end: false },
+  { to: '/rooms', label: 'Rooms', icon: BedDouble, end: false },
+  { to: '/reservations', label: 'Reservations', icon: CalendarCheck, end: false },
   { to: '/guests', label: 'Guests', icon: Users, end: false },
   { to: '/billing', label: 'Billing', icon: Receipt, end: false },
+  { to: '/reports', label: 'Reports', icon: BarChart3, end: false },
 ];
 
 function ProtectedLayout({ children }: { children: ReactNode }) {
@@ -28,8 +45,8 @@ function ProtectedLayout({ children }: { children: ReactNode }) {
   }
 
   return (
-    <div className="min-h-screen bg-background text-foreground flex flex-col md:flex-row">
-      <aside className="w-full md:w-64 border-b md:border-b-0 md:border-r border-border bg-sidebar p-4 flex flex-col justify-between gap-4">
+    <div className="min-h-screen bg-background text-foreground flex flex-col md:h-screen md:overflow-hidden md:flex-row">
+      <aside className="w-full md:h-screen md:w-64 md:shrink-0 border-b md:border-b-0 md:border-r border-border bg-sidebar p-4 flex flex-col justify-between gap-4">
         <div className="space-y-6">
           <div className="flex items-center justify-between px-2">
             <div className="flex items-center gap-2.5">
@@ -46,7 +63,8 @@ function ProtectedLayout({ children }: { children: ReactNode }) {
           </div>
 
           <nav className="space-y-1">
-            {navItems.map(({ to, label, icon: Icon, end }) => (
+            {[...navItems, ...(user?.role === 'ADMIN' ? [{ to: '/admin', label: 'Admin', icon: ShieldCheck, end: false }] : [])].map(
+              ({ to, label, icon: Icon, end }) => (
               <NavLink
                 key={to}
                 to={to}
@@ -62,7 +80,8 @@ function ProtectedLayout({ children }: { children: ReactNode }) {
                 <Icon className="w-4 h-4" />
                 {label}
               </NavLink>
-            ))}
+              ),
+            )}
           </nav>
         </div>
 
@@ -81,7 +100,9 @@ function ProtectedLayout({ children }: { children: ReactNode }) {
         </div>
       </aside>
 
-      <main className="flex-1 p-6 max-w-6xl w-full mx-auto">{children}</main>
+      <main className="min-w-0 flex-1 p-6 max-w-6xl w-full mx-auto md:h-screen md:min-h-0 md:overflow-y-auto">
+        {children}
+      </main>
     </div>
   );
 }
@@ -102,10 +123,26 @@ export function App() {
             }
           />
           <Route
+            path="/reservations"
+            element={
+              <ProtectedLayout>
+                <ReservationsPage />
+              </ProtectedLayout>
+            }
+          />
+          <Route
             path="/bookings"
             element={
               <ProtectedLayout>
                 <BookingsPage />
+              </ProtectedLayout>
+            }
+          />
+          <Route
+            path="/rooms"
+            element={
+              <ProtectedLayout>
+                <RoomsPage />
               </ProtectedLayout>
             }
           />
@@ -122,6 +159,22 @@ export function App() {
             element={
               <ProtectedLayout>
                 <BillingPage />
+              </ProtectedLayout>
+            }
+          />
+          <Route
+            path="/reports"
+            element={
+              <ProtectedLayout>
+                <ReportsPage />
+              </ProtectedLayout>
+            }
+          />
+          <Route
+            path="/admin"
+            element={
+              <ProtectedLayout>
+                <AdminPage />
               </ProtectedLayout>
             }
           />

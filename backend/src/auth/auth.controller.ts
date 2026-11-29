@@ -12,7 +12,7 @@ import {
 import { TokenService, CurrentUser, Public } from '@nestjs/authentication';
 import { Can } from '@nestjs/authorization';
 import { CredentialsService } from './credentials.service.js';
-import { UsersService, type User, type LoginActivity } from './users.service.js';
+import { UsersService, type User, type UserSummary, type LoginActivity } from './users.service.js';
 import { AdminPolicy } from './admin.policy.js';
 
 
@@ -63,14 +63,15 @@ export class AuthController {
   @Post('register')
   @HttpCode(HttpStatus.CREATED)
   async register(
-    @Body() body: { username: string; email: string; password: string; role?: 'ADMIN' | 'STAFF' },
+    @Body() body: { username?: string; email: string; password: string },
   ): Promise<{ accessToken: string; refreshToken: string; user: Omit<User, 'passwordHash'> }> {
     const existing = await this.users.findByEmail(body.email);
     if (existing) {
       throw new HttpException('Email already registered', HttpStatus.CONFLICT);
     }
 
-    const user = await this.users.create(body.username, body.email, body.password, body.role ?? 'STAFF');
+    const username = body.username?.trim() || body.email.split('@')[0];
+    const user = await this.users.create(username, body.email, body.password);
 
     const { accessToken, refreshToken } = await this.tokens.issue(String(user.id), {
       method: 'password',
@@ -107,6 +108,7 @@ export class AuthController {
   }
 
   @Get('me')
+  @Can.Anyone()
   @HttpCode(HttpStatus.OK)
   me(@CurrentUser() user: User): Omit<User, 'passwordHash'> {
     return {
@@ -124,7 +126,7 @@ export class AuthController {
   async getUsers(
     @Query('limit') limit = 50,
     @Query('offset') offset = 0,
-  ): Promise<User[]> {
+  ): Promise<UserSummary[]> {
     return this.users.getAllUsers();
   }
 
