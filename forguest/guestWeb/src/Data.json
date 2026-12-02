@@ -1,0 +1,32 @@
+{
+    "Rooms": [
+        {
+            "id": "R1",
+            "name": "Deluxe Room",
+            "src": "/images/room1.jpg",
+            "price": "150",
+            "description": "A comfortable deluxe room with modern amenities."
+        },
+        {
+            "id": "R2",
+            "name": "Executive Suite",
+            "src": "/images/room2.jpg",
+            "price": "250",
+            "description": "A spacious executive suite with a separate living area."
+        },
+        {
+            "id": "R3",
+            "name": "Presidential Suite",
+            "src": "/images/room3.jpg",
+            "price": "500",
+            "description": "An opulent presidential suite with luxurious furnishings."
+        },
+        {
+            "id": "R4",
+            "name": "Standard Room",
+            "src": "/images/room4.jpg",
+            "price": "100",
+            "description": "A cozy standard room with essential amenities."
+        }
+    ]
+}
