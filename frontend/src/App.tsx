@@ -66,7 +66,7 @@ function ProtectedLayout({
   ];
 
   return (
-    <div className="min-h-screen bg-background text-foreground flex flex-col md:h-screen md:overflow-hidden md:flex-row">
+    <div className="min-h-screen bg-background text-foreground flex flex-col md:h-screen md:flex-row">
       <aside className="w-full border-b border-border bg-sidebar p-4 md:h-screen md:w-64 md:shrink-0 md:border-b-0 md:border-r">
         <div className="space-y-6">
           <div className="flex items-center justify-between px-2">

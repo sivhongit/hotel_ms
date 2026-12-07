@@ -70,7 +70,7 @@ export default function StaffHeader({
       </div>
 
       <div
-        className="relative order-3 w-full lg:order-0:mx-auto lg:max-w-110flex-1"
+        className="relative order-3 w-full lg:order-0 lg:mx-auto lg:max-w-110 lg:flex-1"
         onMouseEnter={() => setSearchOpen(true)}
         onMouseLeave={() => setSearchOpen(false)}
         onBlur={(event) => {
