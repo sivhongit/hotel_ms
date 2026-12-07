@@ -77,15 +77,13 @@ export default function StaffNotifications() {
     <div
       ref={containerRef}
       className="relative"
-      onMouseEnter={() => setOpen(true)}
-      onMouseLeave={() => setOpen(false)}
     >
       <button
         type="button"
         aria-label={`Notifications${notifications.unreadCount ? `, ${notifications.unreadCount} unread` : ''}`}
         aria-expanded={open}
         aria-controls="staff-notifications-panel"
-        onClick={() => setOpen(true)}
+        onClick={() => setOpen((currentlyOpen) => !currentlyOpen)}
         onKeyDown={(event) => {
           if (event.key === 'Escape') setOpen(false);
         }}
