@@ -1,11 +1,19 @@
-export type UserRole = 'ADMIN' | 'STAFF';
+export type UserRole = 'ADMIN' | 'RECEPTIONIST' | 'HOUSEKEEPING' | 'GUEST';
 export type RoomStatus = 'AVAILABLE' | 'OCCUPIED' | 'MAINTENANCE' | 'RESERVED' | 'CLEANING';
+export type HousekeepingStatus = 'CLEAN' | 'DIRTY' | 'BEING_CLEANED';
 export type ReservationStatus = 'PENDING' | 'CONFIRMED' | 'CHECKED_IN' | 'CHECKED_OUT' | 'CANCELED';
 export type PaymentStatus = 'PENDING' | 'PARTIAL' | 'COMPLETED';
-export type PaymentMethod = 'CASH' | 'CREDIT_DEBIT_CARD' | 'ABA_PAY' | 'VISA_MASTERCARD';
+export type PaymentMethod = 'CASH' | 'CREDIT_DEBIT_CARD';
 export type PaymentTransactionStatus = 'PENDING' | 'PAID' | 'FAILED' | 'REFUNDED';
 export type PaymentTransactionType = 'PAYMENT' | 'REFUND';
-export type PaymentMode = 'SIMULATED' | 'LEGACY_UNVERIFIED';
+export type PaymentMode = 'MANUAL' | 'LEGACY_UNVERIFIED';
+export type StaffNotificationType =
+  | 'NEW_RESERVATION'
+  | 'RESERVATION_CANCELLED'
+  | 'TODAYS_ARRIVAL'
+  | 'TODAYS_DEPARTURE'
+  | 'UNPAID_BALANCE'
+  | 'HOUSEKEEPING';
 
 export interface AuthUser {
   id: number;
@@ -49,6 +57,8 @@ export interface DashboardStats {
   activeBookings: number;
   totalCollected: string;
   totalRevenue: string;
+  occupiedTonight: number;
+  unpaidBalances: string;
 }
 
 export interface MonthlyRevenueItem {
@@ -100,10 +110,27 @@ export interface RecentActivityItem {
   createdAt: string;
 }
 
+export interface StaffNotificationItem {
+  id: number;
+  type: StaffNotificationType;
+  title: string;
+  message: string;
+  entityType: 'RESERVATION' | 'ROOM' | 'INVOICE';
+  entityId: number;
+  createdAt: string;
+  readAt: string | null;
+}
+
+export interface StaffNotificationsResponse {
+  items: StaffNotificationItem[];
+  unreadCount: number;
+}
+
 export interface RoomItem {
   id: number;
   roomNumber: string;
   status: RoomStatus;
+  housekeepingStatus: HousekeepingStatus;
   roomTypeName: string;
   bedCount: number;
   pricePerNight: string;
@@ -170,7 +197,6 @@ export interface PaymentTransactionItem {
   originalTransactionId: number | null;
   transactionType: PaymentTransactionType;
   amount: string;
-  refundableAmount: string;
   paymentMethod: string;
   status: PaymentTransactionStatus;
   mode: PaymentMode;

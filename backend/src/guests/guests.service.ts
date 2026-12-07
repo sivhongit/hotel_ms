@@ -1,5 +1,19 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
-import { DataSource } from 'typeorm';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { DataSource, type EntityManager } from 'typeorm';
+
+export interface GuestProfileUpdate {
+  firstName?: string;
+  lastName?: string;
+  email?: string;
+  phone?: string;
+  idNumber?: string;
+  emergencyContact?: string;
+  address?: string;
+  city?: string;
+  country?: string;
+  postalCode?: string;
+  preferences?: Record<string, boolean>;
+}
 
 @Injectable()
 export class GuestsService {
@@ -15,6 +29,11 @@ export class GuestsService {
         phone,
         id_number AS "idNumber",
         emergency_contact AS "emergencyContact",
+        address,
+        city,
+        country,
+        postal_code AS "postalCode",
+        preferences,
         created_at AS "createdAt"
       FROM guests
       ORDER BY id DESC
@@ -34,6 +53,7 @@ export class GuestsService {
        VALUES ($1, $2, $3, $4, $5, $6)
        RETURNING id, first_name AS "firstName", last_name AS "lastName", email, phone,
                  id_number AS "idNumber", emergency_contact AS "emergencyContact",
+                 address, city, country, postal_code AS "postalCode", preferences,
                  created_at AS "createdAt"`,
       [dto.firstName, dto.lastName, dto.email ?? null, dto.phone, dto.idNumber, dto.emergencyContact ?? null],
     );
@@ -44,6 +64,7 @@ export class GuestsService {
     const [guest] = await this.dataSource.query(
       `SELECT id, first_name AS "firstName", last_name AS "lastName", email, phone,
               id_number AS "idNumber", emergency_contact AS "emergencyContact",
+              address, city, country, postal_code AS "postalCode", preferences,
               created_at AS "createdAt"
        FROM guests WHERE id = $1`,
       [id],
@@ -52,16 +73,30 @@ export class GuestsService {
     return guest;
   }
 
-  async update(id: number, dto: Partial<{
-    firstName: string;
-    lastName: string;
-    email?: string;
-    phone: string;
-    idNumber: string;
-    emergencyContact?: string;
-  }>) {
+  async findByUserId(userId: number) {
+    const [guest] = await this.dataSource.query(
+      `SELECT id, first_name AS "firstName", last_name AS "lastName", email, phone,
+              id_number AS "idNumber", emergency_contact AS "emergencyContact",
+              address, city, country, postal_code AS "postalCode", preferences,
+              created_at AS "createdAt"
+       FROM guests WHERE user_id = $1`,
+      [userId],
+    );
+    if (!guest) throw new NotFoundException('Guest profile not found');
+    return guest;
+  }
+
+  async update(id: number, dto: GuestProfileUpdate) {
+    return this.updateGuest(id, dto, (query, values) => this.dataSource.query(query, values));
+  }
+
+  private async updateGuest(
+    id: number,
+    dto: GuestProfileUpdate,
+    query: (sql: string, values?: unknown[]) => Promise<any[]>,
+  ) {
     const fields: string[] = [];
-    const values: any[] = [];
+    const values: unknown[] = [];
     let paramIndex = 1;
 
     if (dto.firstName !== undefined) {
@@ -88,14 +123,46 @@ export class GuestsService {
       fields.push(`emergency_contact = $${paramIndex++}`);
       values.push(dto.emergencyContact);
     }
+    if (dto.address !== undefined) {
+      fields.push(`address = $${paramIndex++}`);
+      values.push(dto.address);
+    }
+    if (dto.city !== undefined) {
+      fields.push(`city = $${paramIndex++}`);
+      values.push(dto.city);
+    }
+    if (dto.country !== undefined) {
+      fields.push(`country = $${paramIndex++}`);
+      values.push(dto.country);
+    }
+    if (dto.postalCode !== undefined) {
+      fields.push(`postal_code = $${paramIndex++}`);
+      values.push(dto.postalCode);
+    }
+    if (dto.preferences !== undefined) {
+      fields.push(`preferences = $${paramIndex++}`);
+      values.push(dto.preferences);
+    }
 
-    if (fields.length === 0) return this.findOne(id);
+    if (fields.length === 0) {
+      const [guest] = await query(
+        `SELECT id, first_name AS "firstName", last_name AS "lastName", email, phone,
+                id_number AS "idNumber", emergency_contact AS "emergencyContact",
+                address, city, country, postal_code AS "postalCode", preferences,
+                created_at AS "createdAt"
+         FROM guests WHERE id = $1`,
+        [id],
+      );
+      if (!guest) throw new NotFoundException('Guest not found');
+      return guest;
+    }
 
     values.push(id);
-    const [updated] = await this.dataSource.query(
+    const [updated] = await query(
       `UPDATE guests SET ${fields.join(', ')} WHERE id = $${paramIndex}
        RETURNING id, first_name AS "firstName", last_name AS "lastName", email, phone,
                  id_number AS "idNumber", emergency_contact AS "emergencyContact",
+                 address, city, country, postal_code AS "postalCode", preferences,
                  created_at AS "createdAt"`,
       values,
     );
@@ -103,13 +170,46 @@ export class GuestsService {
     return updated;
   }
 
+  async updateByUserId(userId: number, dto: GuestProfileUpdate) {
+    return this.dataSource.transaction(async (manager: EntityManager) => {
+      const [guest] = await manager.query(`SELECT id FROM guests WHERE user_id = $1`, [userId]);
+      if (!guest) throw new NotFoundException('Guest profile not found');
+      const updated = await this.updateGuest(guest.id, dto, (query, values) =>
+        manager.query(query, values),
+      );
+      if (dto.email !== undefined) {
+        await manager.query(`UPDATE users SET email = $1 WHERE id = $2`, [dto.email, userId]);
+      }
+      return updated;
+    });
+  }
+
   async remove(id: number) {
-    const [deleted] = await this.dataSource.query(
-      `DELETE FROM guests WHERE id = $1 RETURNING id`,
-      [id],
-    );
-    if (!deleted) throw new NotFoundException('Guest not found');
-    return { success: true };
+    if (!Number.isInteger(id) || id <= 0) {
+      throw new BadRequestException('Invalid guest ID');
+    }
+
+    return this.dataSource.transaction(async (manager) => {
+      const [guest] = await manager.query(
+        `SELECT id, user_id AS "userId" FROM guests WHERE id = $1 FOR UPDATE`,
+        [id],
+      );
+      if (!guest) throw new NotFoundException('Guest not found');
+      if (guest.userId !== null) {
+        throw new ConflictException('Cannot delete a guest linked to an online account');
+      }
+
+      const [reservation] = await manager.query(
+        `SELECT id FROM reservations WHERE guest_id = $1 LIMIT 1`,
+        [id],
+      );
+      if (reservation) {
+        throw new ConflictException('Cannot delete a guest with reservation history');
+      }
+
+      await manager.query(`DELETE FROM guests WHERE id = $1`, [id]);
+      return { success: true };
+    });
   }
 
   async getGuestHistory(id: number) {

@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
+import { notifyStaffRoles } from '../notifications/staff-notifications.service.js';
 
 @Injectable()
 export class DashboardService {
@@ -15,6 +16,8 @@ export class DashboardService {
       todayCheckInsResult,
       todayCheckOutsResult,
       totalRevenueResult,
+      occupiedTonightResult,
+      unpaidBalanceResult,
     ] = await Promise.all([
       this.dataSource.query(`
         SELECT
@@ -54,6 +57,18 @@ export class DashboardService {
       this.dataSource.query(
         `SELECT COALESCE(SUM(total_amount)::numeric, 0)::text AS total FROM invoices`,
       ),
+      this.dataSource.query(`
+        SELECT COUNT(DISTINCT room_id)::int AS count
+        FROM reservations
+        WHERE status IN ('CONFIRMED', 'CHECKED_IN')
+          AND check_in <= CURRENT_DATE
+          AND check_out > CURRENT_DATE
+      `),
+      this.dataSource.query(`
+        SELECT COALESCE(SUM(total_amount - paid_amount)::numeric, 0)::text AS total
+        FROM invoices
+        WHERE total_amount > paid_amount
+      `),
     ]);
 
     return {
@@ -69,6 +84,8 @@ export class DashboardService {
       activeBookings: activeBookingsResult[0]?.count ?? 0,
       totalCollected: totalCollectedResult[0]?.total ?? '0.00',
       totalRevenue: totalRevenueResult[0]?.total ?? '0.00',
+      occupiedTonight: occupiedTonightResult[0]?.count ?? 0,
+      unpaidBalances: unpaidBalanceResult[0]?.total ?? '0.00',
     };
   }
 
@@ -192,10 +209,17 @@ export class DashboardService {
         r.id,
         r.room_number AS "roomNumber",
         r.status,
+        r.housekeeping_status AS "housekeepingStatus",
         r.floor,
+        rt.id AS "roomTypeId",
         rt.name AS "roomTypeName",
         rt.bed_count AS "bedCount",
-        rt.price_per_night::text AS "pricePerNight"
+        rt.max_occupancy AS "maxOccupancy",
+        rt.bed_configuration AS "bedConfiguration",
+        rt.price_per_night::text AS "pricePerNight",
+        rt.description,
+        rt.images,
+        rt.amenities
       FROM rooms r
       JOIN room_types rt ON rt.id = r.room_type_id
       ORDER BY r.room_number
@@ -218,6 +242,30 @@ export class DashboardService {
       FROM room_types
       ORDER BY bed_count, name
     `);
+  }
+
+  async getRoomById(id: number) {
+    const [room] = await this.dataSource.query(`
+      SELECT
+        r.id,
+        r.room_number AS "roomNumber",
+        r.status,
+        r.housekeeping_status AS "housekeepingStatus",
+        r.floor,
+        rt.id AS "roomTypeId",
+        rt.name AS "roomTypeName",
+        rt.bed_count AS "bedCount",
+        rt.max_occupancy AS "maxOccupancy",
+        rt.bed_configuration AS "bedConfiguration",
+        rt.price_per_night::text AS "pricePerNight",
+        rt.description,
+        rt.images,
+        rt.amenities
+      FROM rooms r
+      JOIN room_types rt ON rt.id = r.room_type_id
+      WHERE r.id = $1
+    `, [id]);
+    return room;
   }
 
   async createRoom(dto: { roomNumber: string; roomTypeId: number; floor?: number } | null) {
@@ -244,12 +292,14 @@ export class DashboardService {
          INSERT INTO rooms (room_number, room_type_id, status, floor)
          VALUES ($1, $2, 'AVAILABLE', $3)
          ON CONFLICT (room_number) DO NOTHING
-         RETURNING id, room_number, room_type_id, status, floor
+         RETURNING id, room_number, room_type_id, status, floor,
+                   housekeeping_status AS "housekeepingStatus"
        )
        SELECT
          inserted.id,
          inserted.room_number AS "roomNumber",
          inserted.status,
+         inserted.housekeepingStatus,
          inserted.floor,
          rt.name AS "roomTypeName",
          rt.bed_count AS "bedCount",
@@ -340,12 +390,14 @@ export class DashboardService {
          UPDATE rooms
          SET ${updates.join(', ')}
          WHERE id = $1
-         RETURNING id, room_number, room_type_id, status, floor
+         RETURNING id, room_number, room_type_id, status, floor,
+                   housekeeping_status AS "housekeepingStatus"
        )
        SELECT
          updated.id,
          updated.room_number AS "roomNumber",
          updated.status,
+         updated.housekeepingStatus,
          updated.floor,
          rt.name AS "roomTypeName",
          rt.bed_count AS "bedCount",
@@ -382,5 +434,74 @@ export class DashboardService {
 
     await this.dataSource.query(`DELETE FROM rooms WHERE id = $1`, [id]);
     return { success: true };
+  }
+
+  async createRoomType(dto: { name: string; bedCount: number; pricePerNight: number } | null) {
+    const name = typeof dto?.name === 'string' ? dto.name.trim() : '';
+    if (!name) throw new BadRequestException('Room type name is required');
+    if (!dto || ![1, 2, 4, 6].includes(dto.bedCount)) {
+      throw new BadRequestException('Bed count must be 1, 2, 4, or 6');
+    }
+    if (
+      typeof dto.pricePerNight !== 'number' ||
+      !Number.isFinite(dto.pricePerNight) ||
+      dto.pricePerNight <= 0 ||
+      Math.abs(dto.pricePerNight * 100 - Math.round(dto.pricePerNight * 100)) > 0.000001
+    ) {
+      throw new BadRequestException('Nightly rate must be a positive amount with at most two decimal places');
+    }
+
+    const [existing] = await this.dataSource.query(
+      `SELECT id FROM room_types WHERE LOWER(name) = LOWER($1)`,
+      [name],
+    );
+    if (existing) throw new ConflictException('A room type with that name already exists');
+
+    const bedConfiguration = dto.bedCount === 1 ? 'SINGLE' : dto.bedCount === 2 ? 'DOUBLE' : 'BUNK';
+    const [roomType] = await this.dataSource.query(
+      `INSERT INTO room_types (name, bed_count, max_occupancy, price_per_night, bed_configuration)
+       VALUES ($1, $2, $2, $3, $4)
+       RETURNING id, name, bed_count AS "bedCount", max_occupancy AS "maxOccupancy",
+                 price_per_night::text AS "pricePerNight", bed_configuration AS "bedConfiguration"`,
+      [name, dto.bedCount, dto.pricePerNight.toFixed(2), bedConfiguration],
+    );
+    return roomType;
+  }
+
+  async setHousekeepingStatus(id: number, status: string) {
+    if (!Number.isInteger(id) || id <= 0) throw new BadRequestException('Invalid room ID');
+    if (!['CLEAN', 'DIRTY', 'BEING_CLEANED'].includes(status)) {
+      throw new BadRequestException('Invalid housekeeping status');
+    }
+    return this.dataSource.transaction(async (manager) => {
+      const [existingRoom] = await manager.query(
+        `SELECT id, room_number AS "roomNumber",
+                housekeeping_status AS "housekeepingStatus"
+         FROM rooms WHERE id = $1 FOR UPDATE`,
+        [id],
+      );
+      if (!existingRoom) throw new NotFoundException('Room not found');
+      if (existingRoom.housekeepingStatus === status) return existingRoom;
+
+      const [room] = await manager.query(
+        `UPDATE rooms SET housekeeping_status = $1 WHERE id = $2
+         RETURNING id, room_number AS "roomNumber",
+                   housekeeping_status AS "housekeepingStatus"`,
+        [status, id],
+      );
+      await notifyStaffRoles(
+        manager,
+        ['ADMIN', 'HOUSEKEEPING'],
+        {
+          type: 'HOUSEKEEPING',
+          title: 'Housekeeping status changed',
+          message: `Room ${room.roomNumber} is now ${status.toLowerCase().replaceAll('_', ' ')}.`,
+          entityType: 'ROOM',
+          entityId: id,
+          dedupeKey: `event:housekeeping:${id}:${status}:${Date.now()}`,
+        },
+      );
+      return room;
+    });
   }
 }

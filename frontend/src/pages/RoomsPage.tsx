@@ -10,6 +10,8 @@ export default function RoomsPage() {
   const [roomTypeId, setRoomTypeId] = useState('');
   const [floor, setFloor] = useState('');
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [isAddRoomTypeModalOpen, setIsAddRoomTypeModalOpen] = useState(false);
+  const [newRoomType, setNewRoomType] = useState({ name: '', bedCount: 1, pricePerNight: '' });
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [editingRoom, setEditingRoom] = useState<RoomItem | null>(null);
   const [editRoomNumber, setEditRoomNumber] = useState('');
@@ -114,6 +116,33 @@ export default function RoomsPage() {
     }
   };
 
+  const handleAddRoomType = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setError('');
+    setSuccess('');
+    setSubmitting(true);
+    try {
+      const { data: roomType } = await api.post<RoomTypeItem>('/dashboard/room-types', {
+        ...newRoomType,
+        pricePerNight: Number(newRoomType.pricePerNight),
+      });
+      setRoomTypes((current) =>
+        [...current, roomType].sort((left, right) => left.bedCount - right.bedCount),
+      );
+      setRoomTypeId(String(roomType.id));
+      setEditRoomTypeId(String(roomType.id));
+      setNewRoomType({ name: '', bedCount: 1, pricePerNight: '' });
+      setSuccess('Room type added successfully.');
+      setIsAddRoomTypeModalOpen(false);
+    } catch (err: unknown) {
+      const message = (err as { response?: { data?: { message?: string | string[] } } })?.response
+        ?.data?.message;
+      setError(Array.isArray(message) ? message.join(', ') : message || 'Could not add room type.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const handleDeleteRoom = async () => {
     if (!deletingRoomId) return;
     setError('');
@@ -181,26 +210,40 @@ export default function RoomsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-start justify-between gap-4">
+      <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h2 className="text-2xl font-semibold text-foreground">Room Management</h2>
           <p className="text-sm text-muted-foreground">Manage rooms, room types, and availability</p>
         </div>
-        <button
-          type="button"
-          onClick={() => {
-            setError('');
-            setSuccess('');
-            setIsAddModalOpen(true);
-          }}
-          className="inline-flex shrink-0 items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-sm transition hover:bg-primary/90"
-        >
-          <Plus size={16} aria-hidden="true" />
-          Add Room
-        </button>
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setError('');
+              setSuccess('');
+              setIsAddRoomTypeModalOpen(true);
+            }}
+            className="inline-flex shrink-0 items-center gap-2 rounded-lg border border-border px-4 py-2 text-sm font-medium text-foreground transition hover:bg-accent"
+          >
+            <Plus size={16} aria-hidden="true" />
+            Add Room Type
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setError('');
+              setSuccess('');
+              setIsAddModalOpen(true);
+            }}
+            className="inline-flex shrink-0 items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-sm transition hover:bg-primary/90"
+          >
+            <Plus size={16} aria-hidden="true" />
+            Add Room
+          </button>
+        </div>
       </div>
 
-      {error && !isAddModalOpen && !isEditModalOpen && (
+      {error && !isAddModalOpen && !isAddRoomTypeModalOpen && !isEditModalOpen && (
         <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-2.5 text-sm text-destructive">
           {error}
         </div>
@@ -261,6 +304,9 @@ export default function RoomsPage() {
                         Max {roomType.maxOccupancy} guests
                       </p>
                     )}
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Cleanliness: {room.housekeepingStatus.replaceAll('_', ' ').toLowerCase()}
+                    </p>
                   </div>
                   <span
                     className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${statusStyles[room.status]}`}
@@ -297,6 +343,90 @@ export default function RoomsPage() {
               </section>
             );
           })}
+        </div>
+      )}
+
+      {/* Add Room Type Modal */}
+      {isAddRoomTypeModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <button
+            type="button"
+            aria-label="Close add room type dialog"
+            disabled={submitting}
+            onClick={() => setIsAddRoomTypeModalOpen(false)}
+            className="absolute inset-0 cursor-default bg-black/65 backdrop-blur-sm"
+          />
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="add-room-type-title"
+            className="relative z-10 w-full max-w-lg rounded-2xl border border-border bg-card p-5 shadow-2xl sm:p-6"
+          >
+            <div className="mb-5 flex items-start justify-between gap-4 border-b border-border pb-4">
+              <div>
+                <h3 id="add-room-type-title" className="font-semibold text-card-foreground">Add Room Type</h3>
+                <p className="mt-1 text-xs text-muted-foreground">Define the bed count and nightly rate.</p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close add room type dialog"
+                disabled={submitting}
+                onClick={() => setIsAddRoomTypeModalOpen(false)}
+                className="rounded-md p-1.5 text-muted-foreground hover:bg-accent"
+              >
+                <X size={16} aria-hidden="true" />
+              </button>
+            </div>
+            {error && (
+              <div role="alert" className="mb-4 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+                {error}
+              </div>
+            )}
+            <form onSubmit={handleAddRoomType} className="space-y-4">
+              <label className="block text-xs text-muted-foreground">
+                Room type name
+                <input
+                  required
+                  maxLength={60}
+                  value={newRoomType.name}
+                  onChange={(event) => setNewRoomType((current) => ({ ...current, name: event.target.value }))}
+                  className="mt-1 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground"
+                />
+              </label>
+              <label className="block text-xs text-muted-foreground">
+                Number of beds
+                <select
+                  value={newRoomType.bedCount}
+                  onChange={(event) => setNewRoomType((current) => ({ ...current, bedCount: Number(event.target.value) }))}
+                  className="mt-1 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground"
+                >
+                  {[1, 2, 4, 6].map((count) => (
+                    <option key={count} value={count}>{count} {count === 1 ? 'bed' : 'beds'}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="block text-xs text-muted-foreground">
+                Nightly rate ($)
+                <input
+                  type="number"
+                  required
+                  min="0.01"
+                  step="0.01"
+                  value={newRoomType.pricePerNight}
+                  onChange={(event) => setNewRoomType((current) => ({ ...current, pricePerNight: event.target.value }))}
+                  className="mt-1 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground"
+                />
+              </label>
+              <div className="flex justify-end gap-3 border-t border-border pt-4">
+                <button type="button" disabled={submitting} onClick={() => setIsAddRoomTypeModalOpen(false)} className="rounded-lg border border-border px-4 py-2 text-sm text-foreground">
+                  Cancel
+                </button>
+                <button type="submit" disabled={submitting} className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-60">
+                  {submitting ? 'Saving…' : 'Add Room Type'}
+                </button>
+              </div>
+            </form>
+          </section>
         </div>
       )}
 

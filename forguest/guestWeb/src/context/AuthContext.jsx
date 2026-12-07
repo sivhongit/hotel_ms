@@ -45,7 +45,7 @@ export function AuthProvider({ children }) {
             setError(error instanceof Error ? error.message : 'Could not verify your session')
           }
         }
-        if (userData?.role === 'CUSTOMER') {
+        if (userData?.role === 'GUEST') {
           const currentUser = normalizeUser(userData)
           setUser(currentUser)
           localStorage.setItem('hotel_user', JSON.stringify(currentUser))
@@ -66,7 +66,7 @@ export function AuthProvider({ children }) {
     setError(null)
     try {
       const { accessToken, refreshToken, user: responseUser } = await api.auth.login(email, password)
-      if (responseUser.role !== 'CUSTOMER') {
+      if (responseUser.role !== 'GUEST') {
         throw new Error('Please use a guest account to sign in here.')
       }
       const userData = normalizeUser(responseUser)

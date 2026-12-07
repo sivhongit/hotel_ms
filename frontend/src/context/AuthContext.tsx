@@ -16,20 +16,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       email,
       password,
     });
-    localStorage.setItem('hostel_token', data.accessToken);
-    localStorage.setItem('hostel_refresh_token', data.refreshToken);
-    localStorage.setItem('hostel_user', JSON.stringify(data.user));
-    setToken(data.accessToken);
-    setRefreshToken(data.refreshToken);
-    setUser(data.user);
-  };
-
-  const register = async (username: string, email: string, password: string) => {
-    const { data } = await api.post<{ accessToken: string; refreshToken: string; user: AuthUser }>('/auth/register', {
-      username,
-      email,
-      password,
-    });
+    if (data.user.role === 'GUEST') {
+      throw new Error('Guest accounts must sign in on the public booking website.');
+    }
     localStorage.setItem('hostel_token', data.accessToken);
     localStorage.setItem('hostel_refresh_token', data.refreshToken);
     localStorage.setItem('hostel_user', JSON.stringify(data.user));
@@ -55,7 +44,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, token, refreshToken, login, register, logout }}>
+    <AuthContext.Provider value={{ user, token, refreshToken, login, logout }}>
       {children}
     </AuthContext.Provider>
   );

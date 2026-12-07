@@ -1,8 +1,9 @@
 import { Controller, Get, Query } from '@nestjs/common';
 import { Can } from '@nestjs/authorization';
+import { StaffPolicy } from '../auth/staff.policy.js';
 import { ReportsService } from './reports.service.js';
 
-@Can.Anyone()
+@Can(StaffPolicy, 'authorize')
 @Controller('reports')
 export class ReportsController {
   constructor(private readonly reportsService: ReportsService) {}

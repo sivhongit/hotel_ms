@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { BedDouble, Lock, Mail, Sun, Moon } from 'lucide-react';
+import { BedDouble, Eye, EyeOff, Lock, Mail, Sun, Moon } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { useTheme } from '../hooks/useTheme';
 
@@ -8,8 +8,9 @@ export default function LoginPage() {
   const { login } = useAuth();
   const { dark, toggleTheme } = useTheme();
   const navigate = useNavigate();
-  const [email, setEmail] = useState('warden@hostel.local');
-  const [password, setPassword] = useState('password123');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -20,8 +21,15 @@ export default function LoginPage() {
     try {
       await login(email, password);
       navigate('/');
-    } catch {
-      setError('Invalid email or password.');
+    } catch (loginError: unknown) {
+      const responseMessage = (
+        loginError as { response?: { data?: { message?: string | string[] } } }
+      )?.response?.data?.message;
+      setError(
+        Array.isArray(responseMessage)
+          ? responseMessage.join(', ')
+          : responseMessage || 'Invalid email or password.',
+      );
     } finally {
       setLoading(false);
     }
@@ -75,12 +83,24 @@ export default function LoginPage() {
             <div className="relative">
               <Lock className="w-4 h-4 text-muted-foreground absolute left-3 top-3" />
               <input
-                type="password"
+                type={showPassword ? 'text' : 'password'}
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full rounded-lg border border-input bg-background pl-9 pr-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none"
+                className="w-full rounded-lg border border-input bg-background pl-9 pr-10 py-2 text-sm text-foreground focus:border-primary focus:outline-none"
               />
+              <button
+                type="button"
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                title={showPassword ? 'Hide password' : 'Show password'}
+                aria-pressed={showPassword}
+                onClick={() => setShowPassword((visible) => !visible)}
+                className="absolute right-3 top-2.5 text-muted-foreground hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              >
+                {showPassword
+                  ? <Eye className="h-4 w-4" aria-hidden="true" />
+                  : <EyeOff className="h-4 w-4" aria-hidden="true" />}
+              </button>
             </div>
           </div>
 
@@ -94,10 +114,7 @@ export default function LoginPage() {
         </form>
 
         <p className="mt-6 text-center text-xs text-muted-foreground">
-          Don't have an account?{' '}
-          <a href="/register" className="text-primary hover:underline">
-            Create one
-          </a>
+          Guest accounts are created and managed on the public booking website.
         </p>
       </div>
     </div>

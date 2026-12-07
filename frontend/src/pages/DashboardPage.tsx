@@ -82,6 +82,8 @@ export default function DashboardPage() {
     { label: "Today's Check-outs", value: stats?.todayCheckOuts ?? 0, icon: LogOut, color: 'text-rose-600' },
     { label: 'Total Revenue', value: `$${Number(stats?.totalRevenue ?? 0).toFixed(2)}`, icon: DollarSign, color: 'text-emerald-600' },
     { label: 'Total Collected', value: `$${Number(stats?.totalCollected ?? 0).toFixed(2)}`, icon: TrendingUp, color: 'text-blue-600' },
+    { label: "Tonight's Occupancy", value: stats?.occupiedTonight ?? 0, icon: Bed, color: 'text-amber-600' },
+    { label: 'Unpaid Balances', value: `$${Number(stats?.unpaidBalances ?? 0).toFixed(2)}`, icon: CreditCard, color: 'text-rose-600' },
   ];
 
   const badgeStyle: Record<RoomStatus, string> = {

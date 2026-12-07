@@ -1,154 +1,81 @@
-import { BadRequestException, ConflictException, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { DataSource } from 'typeorm';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { BillingService } from './billing.service.js';
 
 describe('BillingService payment transactions', () => {
   let service: BillingService;
   const mockManager = {
-    query: vi.fn(),
+    query: jest.fn(),
   };
   const mockDataSource = {
-    query: vi.fn(),
-    transaction: vi.fn(async (callback: (manager: typeof mockManager) => Promise<unknown>) =>
+    query: jest.fn(),
+    transaction: jest.fn(async (callback: (manager: typeof mockManager) => Promise<unknown>) =>
       callback(mockManager),
     ),
   };
 
   beforeEach(async () => {
-    vi.clearAllMocks();
+    jest.clearAllMocks();
     const moduleRef = await Test.createTestingModule({
       providers: [BillingService, { provide: DataSource, useValue: mockDataSource }],
     }).compile();
     service = moduleRef.get(BillingService);
   });
 
-  it('creates a pending simulated transaction without marking the invoice paid', async () => {
+  it('records a manual payment and updates the invoice in the same transaction', async () => {
     const transaction = {
       id: 12,
       invoiceId: 3,
       transactionType: 'PAYMENT',
       amount: '25.00',
-      paymentMethod: 'ABA_PAY',
-      status: 'PENDING',
-      mode: 'SIMULATED',
+      paymentMethod: 'CASH',
+      status: 'PAID',
+      mode: 'MANUAL',
     };
     mockManager.query
       .mockResolvedValueOnce([{ id: 3, total_amount: '100.00', paid_amount: '20.00' }])
       .mockResolvedValueOnce([{ total: '0.00' }])
+      .mockResolvedValueOnce([])
       .mockResolvedValueOnce([transaction]);
 
     await expect(
-      service.recordPayment(3, { amount: 25, paymentMethod: 'ABA_PAY' }),
+      service.recordPayment(3, { amount: 25, paymentMethod: 'CASH' }),
     ).resolves.toEqual(transaction);
     expect(mockManager.query).toHaveBeenNthCalledWith(
       3,
-      expect.stringContaining("'PENDING', 'SIMULATED'"),
-      [3, '25.00', 'ABA_PAY'],
-    );
-    expect(mockManager.query).not.toHaveBeenCalledWith(
       expect.stringContaining('UPDATE invoices'),
-      expect.anything(),
+      ['45.00', 'PARTIAL', 'CASH', 3],
+    );
+    expect(mockManager.query).toHaveBeenNthCalledWith(
+      4,
+      expect.stringContaining("'PAID', 'MANUAL'"),
+      [3, '25.00', 'CASH'],
     );
   });
 
-  it('updates the invoice only after an explicit simulated paid result', async () => {
-    const payment = {
-      id: 12,
-      invoiceId: 3,
-      transactionType: 'PAYMENT',
-      amount: '25.00',
-      paymentMethod: 'ABA_PAY',
-      status: 'PENDING',
-      mode: 'SIMULATED',
-    };
+  it('records a full card payment against the remaining invoice balance', async () => {
     mockManager.query
-      .mockResolvedValueOnce([payment])
       .mockResolvedValueOnce([{ id: 3, total_amount: '100.00', paid_amount: '20.00' }])
       .mockResolvedValueOnce([{ total: '0.00' }])
       .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([{ ...payment, status: 'PAID' }]);
+      .mockResolvedValueOnce([{ id: 14, mode: 'MANUAL', status: 'PAID' }]);
 
-    await expect(service.simulatePaymentResult(3, 12, 'PAID')).resolves.toMatchObject({
-      status: 'PAID',
-    });
+    await expect(service.recordPayment(3, { amount: 80, paymentMethod: 'CREDIT_DEBIT_CARD' }))
+      .resolves.toMatchObject({ mode: 'MANUAL', status: 'PAID' });
     expect(mockManager.query).toHaveBeenNthCalledWith(
-      4,
+      3,
       expect.stringContaining('UPDATE invoices'),
-      ['45.00', 'PARTIAL', 'ABA_PAY', 3],
+      ['100.00', 'COMPLETED', 'CREDIT_DEBIT_CARD', 3],
     );
   });
 
-  it('records a refund and reduces the invoice paid balance', async () => {
-    mockManager.query
-      .mockResolvedValueOnce([{
-        id: 12,
-        invoiceId: 3,
-        transactionType: 'PAYMENT',
-        amount: '50.00',
-        paymentMethod: 'CASH',
-        status: 'PAID',
-        mode: 'SIMULATED',
-      }])
-      .mockResolvedValueOnce([{ total: '10.00' }])
-      .mockResolvedValueOnce([{ id: 3, total_amount: '100.00', paid_amount: '70.00' }])
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([{
-        id: 20,
-        invoiceId: 3,
-        originalTransactionId: 12,
-        transactionType: 'REFUND',
-        amount: '15.00',
-        paymentMethod: 'CASH',
-        status: 'REFUNDED',
-        mode: 'SIMULATED',
-      }]);
-
-    await expect(service.refundPayment(3, 12, 15)).resolves.toMatchObject({
-      transactionType: 'REFUND',
-      status: 'REFUNDED',
-    });
-    expect(mockManager.query).toHaveBeenNthCalledWith(
-      4,
-      expect.stringContaining('UPDATE invoices'),
-      ['55.00', 'PARTIAL', 3],
-    );
-  });
-
-  it('rejects invalid methods and disables simulated payments in production', async () => {
+  it('rejects missing payment details and unsupported methods', async () => {
     await expect(service.recordPayment(3, null)).rejects.toThrow(BadRequestException);
     await expect(
       service.recordPayment(3, { amount: 10, paymentMethod: 'UNSUPPORTED' }),
     ).rejects.toThrow(BadRequestException);
     expect(mockDataSource.transaction).not.toHaveBeenCalled();
-
-    const originalNodeEnv = process.env.NODE_ENV;
-    process.env.NODE_ENV = 'production';
-    try {
-      await expect(
-        service.recordPayment(3, { amount: 10, paymentMethod: 'CASH' }),
-      ).rejects.toThrow(ServiceUnavailableException);
-      await expect(service.refundPayment(3, 12, 5)).rejects.toThrow(ServiceUnavailableException);
-    } finally {
-      if (originalNodeEnv === undefined) delete process.env.NODE_ENV;
-      else process.env.NODE_ENV = originalNodeEnv;
-    }
-
-    expect(mockDataSource.transaction).not.toHaveBeenCalled();
-  });
-
-  it('rejects resolving a payment that is no longer pending', async () => {
-    mockManager.query.mockResolvedValueOnce([{
-      id: 12,
-      invoiceId: 3,
-      transactionType: 'PAYMENT',
-      amount: '25.00',
-      status: 'FAILED',
-      mode: 'SIMULATED',
-    }]);
-
-    await expect(service.simulatePaymentResult(3, 12, 'PAID')).rejects.toThrow(ConflictException);
-    expect(mockManager.query).toHaveBeenCalledTimes(1);
   });
 });

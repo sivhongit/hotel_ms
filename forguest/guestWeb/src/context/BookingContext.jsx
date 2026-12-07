@@ -76,7 +76,7 @@ export function BookingProvider({ children }) {
 
   const getUserBookings = useCallback(() => {
     if (!isAuthenticated || !user) return []
-    if (user.role === 'CUSTOMER') return bookings.filter(booking => booking.guestId === user.guestId)
+    if (user.role === 'GUEST') return bookings.filter(booking => booking.guestId === user.guestId)
     return bookings
   }, [bookings, isAuthenticated, user])
 

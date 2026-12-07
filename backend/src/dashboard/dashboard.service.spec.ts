@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { Test } from '@nestjs/testing';
 import { DataSource } from 'typeorm';
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
@@ -6,12 +6,19 @@ import { DashboardService } from './dashboard.service.js';
 
 describe('DashboardService room creation', () => {
   let service: DashboardService;
+  const mockManager = {
+    query: jest.fn(),
+  };
   const mockDataSource = {
-    query: vi.fn(),
+    query: jest.fn(),
+    transaction: jest.fn(async (callback: (manager: typeof mockManager) => Promise<unknown>) =>
+      callback(mockManager),
+    ),
   };
 
   beforeEach(async () => {
-    vi.clearAllMocks();
+    jest.clearAllMocks();
+    mockManager.query.mockReset();
     const moduleRef = await Test.createTestingModule({
       providers: [DashboardService, { provide: DataSource, useValue: mockDataSource }],
     }).compile();
@@ -96,5 +103,66 @@ describe('DashboardService room creation', () => {
       BadRequestException,
     );
     expect(mockDataSource.query).not.toHaveBeenCalled();
+  });
+
+  it('creates room types for the supported bed counts with a custom nightly rate', async () => {
+    mockDataSource.query
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{
+        id: 8,
+        name: 'Family Six',
+        bedCount: 6,
+        maxOccupancy: 6,
+        pricePerNight: '125.00',
+        bedConfiguration: 'BUNK',
+      }]);
+
+    await expect(service.createRoomType({
+      name: ' Family Six ',
+      bedCount: 6,
+      pricePerNight: 125,
+    })).resolves.toMatchObject({ id: 8, bedCount: 6, pricePerNight: '125.00' });
+    expect(mockDataSource.query).toHaveBeenNthCalledWith(
+      2,
+      expect.stringContaining('INSERT INTO room_types'),
+      ['Family Six', 6, '125.00', 'BUNK'],
+    );
+  });
+
+  it('rejects unsupported bed counts before querying', async () => {
+    await expect(service.createRoomType({
+      name: 'Triple',
+      bedCount: 3,
+      pricePerNight: 75,
+    })).rejects.toThrow(BadRequestException);
+    expect(mockDataSource.query).not.toHaveBeenCalled();
+  });
+
+  it('accepts only the supported housekeeping states', async () => {
+    await expect(service.setHousekeepingStatus(4, 'BROKEN')).rejects.toThrow(BadRequestException);
+    expect(mockDataSource.query).not.toHaveBeenCalled();
+
+    mockManager.query
+      .mockResolvedValueOnce([{ id: 4, roomNumber: '204', housekeepingStatus: 'DIRTY' }])
+      .mockResolvedValueOnce([{ id: 4, roomNumber: '204', housekeepingStatus: 'BEING_CLEANED' }])
+      .mockResolvedValueOnce([]);
+    await expect(service.setHousekeepingStatus(4, 'BEING_CLEANED')).resolves.toEqual({
+      id: 4,
+      roomNumber: '204',
+      housekeepingStatus: 'BEING_CLEANED',
+    });
+    expect(mockManager.query).toHaveBeenNthCalledWith(
+      3,
+      expect.stringContaining('INSERT INTO staff_notifications'),
+      [
+        'HOUSEKEEPING',
+        'Housekeeping status changed',
+        'Room 204 is now being cleaned.',
+        'ROOM',
+        4,
+        expect.stringMatching(/^event:housekeeping:4:BEING_CLEANED:/),
+        ['ADMIN', 'HOUSEKEEPING'],
+      ],
+    );
   });
 });

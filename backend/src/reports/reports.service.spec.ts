@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { Test } from '@nestjs/testing';
 import { BadRequestException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
@@ -7,11 +7,11 @@ import { ReportsService } from './reports.service.js';
 describe('ReportsService', () => {
   let service: ReportsService;
   const mockDataSource = {
-    query: vi.fn(),
+    query: jest.fn(),
   };
 
   beforeEach(async () => {
-    vi.clearAllMocks();
+    jest.clearAllMocks();
     const moduleRef = await Test.createTestingModule({
       providers: [ReportsService, { provide: DataSource, useValue: mockDataSource }],
     }).compile();

@@ -1,5 +1,7 @@
-import { BadRequestException, Controller, Get, Post, Patch, Param, Body, HttpCode } from '@nestjs/common';
+import { BadRequestException, Controller, Get, Post, Patch, Param, Body, HttpCode, UnauthorizedException, ForbiddenException } from '@nestjs/common';
 import { Can } from '@nestjs/authorization';
+import { CurrentUser } from '@nestjs/authentication';
+import type { User } from '../auth/users.service.js';
 import { BookingsService } from './bookings.service.js';
 
 @Can.Anyone()
@@ -8,24 +10,45 @@ export class BookingsController {
   constructor(private readonly bookingsService: BookingsService) {}
 
   @Get()
-  async findAll() {
-    return this.bookingsService.findAll();
+  async findAll(@CurrentUser() user: User | null) {
+    if (!user) throw new UnauthorizedException();
+    this.assertReservationAccess(user);
+    if (user.role === 'GUEST' && !user.guestId) throw new UnauthorizedException();
+    return this.bookingsService.findAll(user.role === 'GUEST' ? user.guestId : undefined);
   }
 
   @Post()
   @HttpCode(201)
-  async createBooking(@Body() dto: { guestId: number; roomId: number; checkIn: string; checkOut: string }) {
-    // For now using a dummy userId of 1 - in real app, get from current user
-    return this.bookingsService.createBooking(dto, 1);
+  async createBooking(
+    @CurrentUser() user: User | null,
+    @Body() dto: {
+      guestId?: number;
+      roomId: number;
+      checkIn: string;
+      checkOut: string;
+      guestCount?: number;
+    },
+  ) {
+    if (!user) throw new UnauthorizedException();
+    this.assertReservationAccess(user);
+    const guestId = user.role === 'GUEST' ? user.guestId : dto.guestId;
+    if (!guestId) throw new BadRequestException('A guest profile is required to create a reservation');
+    return this.bookingsService.createBooking({ ...dto, guestId }, user.id);
   }
 
   @Patch(':id/status')
   async updateStatus(
+    @CurrentUser() user: User | null,
     @Param('id') id: string,
     @Body() dto: { status: string; amount?: number; paymentMethod?: string },
   ) {
+    if (!user) throw new UnauthorizedException();
+    this.assertReservationAccess(user);
     const bookingId = Number(id);
     const { status } = dto;
+    if (user.role === 'GUEST' && status !== 'CANCELED') {
+      throw new ForbiddenException('Customers can only cancel their own reservations');
+    }
 
     switch (status) {
       case 'CHECKED_IN':
@@ -39,9 +62,18 @@ export class BookingsController {
           paymentMethod: dto.paymentMethod ?? '',
         });
       case 'CANCELED':
-        return this.bookingsService.cancelBooking(bookingId);
+        return this.bookingsService.cancelBooking(
+          bookingId,
+          user.role === 'GUEST' ? user.guestId : undefined,
+        );
       default:
-        throw new Error('Invalid status');
+        throw new BadRequestException('Invalid reservation status');
+    }
+  }
+
+  private assertReservationAccess(user: User) {
+    if (!['ADMIN', 'RECEPTIONIST', 'GUEST'].includes(user.role)) {
+      throw new ForbiddenException('Housekeeping accounts cannot manage reservations');
     }
   }
 }

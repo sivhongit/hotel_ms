@@ -209,7 +209,7 @@ export default function BookingsPage() {
       setPaymentFollowUpBookingId(balanceAfter > 0.009 ? checkoutBooking.id : null);
       setMessage(
         amount > 0
-          ? `Booking #${checkoutBooking.id} checked out. Simulated payment of $${amount.toFixed(2)} marked Paid in development only; no real payment was processed.`
+          ? `Booking #${checkoutBooking.id} checked out. Manual payment of $${amount.toFixed(2)} recorded.`
           : balanceBefore > 0
             ? `Booking #${checkoutBooking.id} checked out without payment. $${balanceBefore.toFixed(2)} remains due.`
             : `Booking #${checkoutBooking.id} checked out. Its invoice was already paid.`,
@@ -474,7 +474,7 @@ export default function BookingsPage() {
                   Confirm Check Out
                 </h3>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  Review the invoice and record a development-simulated payment if applicable.
+                  Review the invoice and record any cash or card payment received at checkout.
                 </p>
               </div>
               <button
@@ -495,7 +495,7 @@ export default function BookingsPage() {
             )}
 
             <div className="mb-4 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
-              Simulation only: no payment provider is connected and no real money is processed. A submitted amount is marked Paid only in this development ledger.
+              Record only cash or card payments that have actually been received. No payment gateway is connected.
             </div>
 
             <div className="mb-5 rounded-lg border border-border bg-background p-4">
@@ -575,13 +575,11 @@ export default function BookingsPage() {
                     </option>
                     <option value="CASH">Cash</option>
                     <option value="CREDIT_DEBIT_CARD">Credit/Debit Card</option>
-                    <option value="ABA_PAY">ABA Pay</option>
-                    <option value="VISA_MASTERCARD">Visa/Mastercard</option>
                   </select>
                 </div>
               </div>
               <p className="mt-2 text-xs text-muted-foreground">
-                Enter a simulated payment amount. You can enter a partial amount or $0.00; any remaining balance stays due.
+                Enter the amount received. You can enter a partial amount or $0.00; any remaining balance stays due.
               </p>
               <div className="mt-6 flex justify-end gap-3 border-t border-border pt-4">
                 <button
@@ -600,7 +598,7 @@ export default function BookingsPage() {
                   {checkoutSubmitting
                     ? 'Processing…'
                     : Number(checkoutAmount) > 0
-                      ? 'Simulate Paid & Check Out'
+                      ? 'Record Payment & Check Out'
                       : 'Confirm Check Out'}
                 </button>
               </div>

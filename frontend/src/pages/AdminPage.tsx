@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Navigate } from 'react-router-dom';
 import api from '../services/api';
 import { useAuth } from '../hooks/useAuth';
 import type { AdminDashboardStats, AdminUserItem, LoginActivityItem } from '../types/hostel';
+import type { UserRole } from '../types/hostel';
 
 export default function AdminPage() {
   const { user } = useAuth();
@@ -11,6 +12,31 @@ export default function AdminPage() {
   const [loginActivities, setLoginActivities] = useState<LoginActivityItem[]>([]);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
+  const [newUser, setNewUser] = useState({
+    username: '',
+    email: '',
+    password: '',
+    role: 'RECEPTIONIST' as Exclude<UserRole, 'GUEST'>,
+  });
+  const [creatingUser, setCreatingUser] = useState(false);
+
+  const handleCreateUser = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setError('');
+    setCreatingUser(true);
+    try {
+      const { data } = await api.post<AdminUserItem>('/auth/admin/users', newUser);
+      setUsers((current) => [data, ...current]);
+      setNewUser({ username: '', email: '', password: '', role: 'RECEPTIONIST' });
+    } catch (requestError: unknown) {
+      const message = (
+        requestError as { response?: { data?: { message?: string | string[] } } }
+      )?.response?.data?.message;
+      setError(Array.isArray(message) ? message.join(', ') : message || 'Could not create staff account.');
+    } finally {
+      setCreatingUser(false);
+    }
+  };
 
   useEffect(() => {
     if (user?.role !== 'ADMIN') return;
@@ -67,6 +93,56 @@ export default function AdminPage() {
           </div>
         ))}
       </div>
+
+      <form onSubmit={handleCreateUser} className="grid grid-cols-1 gap-3 rounded-xl border border-border bg-card p-4 shadow-sm sm:grid-cols-2 lg:grid-cols-5">
+        <input
+          aria-label="Username"
+          placeholder="Username"
+          autoComplete="username"
+          required
+          value={newUser.username}
+          onChange={(event) => setNewUser((current) => ({ ...current, username: event.target.value }))}
+          className="rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground"
+        />
+        <input
+          aria-label="Email"
+          type="email"
+          placeholder="Email"
+          autoComplete="email"
+          required
+          value={newUser.email}
+          onChange={(event) => setNewUser((current) => ({ ...current, email: event.target.value }))}
+          className="rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground"
+        />
+        <input
+          aria-label="Temporary password"
+          type="password"
+          placeholder="Temporary password"
+          autoComplete="new-password"
+          minLength={8}
+          required
+          value={newUser.password}
+          onChange={(event) => setNewUser((current) => ({ ...current, password: event.target.value }))}
+          className="rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground"
+        />
+        <select
+          aria-label="Staff role"
+          value={newUser.role}
+          onChange={(event) => setNewUser((current) => ({ ...current, role: event.target.value as typeof current.role }))}
+          className="rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground"
+        >
+          <option value="RECEPTIONIST">Receptionist</option>
+          <option value="HOUSEKEEPING">Housekeeping</option>
+          <option value="ADMIN">Admin</option>
+        </select>
+        <button
+          type="submit"
+          disabled={creatingUser}
+          className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-60"
+        >
+          {creatingUser ? 'Creating…' : 'Create staff account'}
+        </button>
+      </form>
 
       <div className="rounded-xl border border-border bg-card overflow-x-auto shadow-sm">
         <div className="border-b border-border px-4 py-3">

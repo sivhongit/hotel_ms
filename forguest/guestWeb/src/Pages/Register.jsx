@@ -11,6 +11,8 @@ export default function Register() {
     lastName: '',
     email: '',
     phone: '',
+    idNumber: '',
+    emergencyContact: '',
     password: '',
     confirmPassword: ''
   })
@@ -43,6 +45,12 @@ export default function Register() {
       newErrors.phone = 'Phone number is required'
     } else if (!/^\+?[(]?[0-9]{3}[)]?[-\s.]?[0-9]{3}[-\s.]?[0-9]{4,6}$/.test(formData.phone)) {
       newErrors.phone = 'Please enter a valid phone number'
+    }
+    if (!formData.idNumber.trim()) {
+      newErrors.idNumber = 'Passport or ID number is required'
+    }
+    if (!formData.emergencyContact.trim()) {
+      newErrors.emergencyContact = 'Emergency contact is required'
     }
     if (!formData.password) {
       newErrors.password = 'Password is required'
@@ -91,6 +99,8 @@ export default function Register() {
         firstName: formData.firstName.trim(),
         lastName: formData.lastName.trim(),
         phone: formData.phone.trim(),
+        idNumber: formData.idNumber.trim(),
+        emergencyContact: formData.emergencyContact.trim(),
       })
 
       setSuccessMessage('Account created successfully! Redirecting...')
@@ -238,6 +248,41 @@ export default function Register() {
                         disabled={isSubmitting}
                       />
                       {errors.phone && <div className="invalid-feedback d-block">{errors.phone}</div>}
+                    </div>
+                  </div>
+
+                  {/* Password */}
+                  <div className="row g-3 mb-4">
+                    <div className="col-md-6">
+                      <label htmlFor="idNumber" className="form-label fw-medium text-dark">Passport or ID Number</label>
+                      <input
+                        type="text"
+                        id="idNumber"
+                        name="idNumber"
+                        className={`form-control form-control-lg rounded-3 ${errors.idNumber ? 'is-invalid' : ''}`}
+                        value={formData.idNumber}
+                        onChange={handleChange}
+                        autoComplete="off"
+                        required
+                        disabled={isSubmitting}
+                      />
+                      {errors.idNumber && <div className="invalid-feedback d-block">{errors.idNumber}</div>}
+                    </div>
+                    <div className="col-md-6">
+                      <label htmlFor="emergencyContact" className="form-label fw-medium text-dark">Emergency Contact</label>
+                      <input
+                        type="text"
+                        id="emergencyContact"
+                        name="emergencyContact"
+                        className={`form-control form-control-lg rounded-3 ${errors.emergencyContact ? 'is-invalid' : ''}`}
+                        placeholder="Name and phone number"
+                        value={formData.emergencyContact}
+                        onChange={handleChange}
+                        autoComplete="off"
+                        required
+                        disabled={isSubmitting}
+                      />
+                      {errors.emergencyContact && <div className="invalid-feedback d-block">{errors.emergencyContact}</div>}
                     </div>
                   </div>
 

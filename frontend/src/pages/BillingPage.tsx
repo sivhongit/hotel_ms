@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Printer, ReceiptText, RotateCcw, X } from 'lucide-react';
+import { Printer, ReceiptText, X } from 'lucide-react';
 import api from '../services/api';
 import type {
   InvoiceItem,
@@ -13,8 +13,6 @@ import type {
 const paymentMethods: Array<{ value: PaymentMethod; label: string }> = [
   { value: 'CASH', label: 'Cash' },
   { value: 'CREDIT_DEBIT_CARD', label: 'Credit/Debit Card' },
-  { value: 'ABA_PAY', label: 'ABA Pay' },
-  { value: 'VISA_MASTERCARD', label: 'Visa/Mastercard' },
 ];
 
 function getSelectedInvoiceId(
@@ -59,9 +57,6 @@ export default function BillingPage() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
-  const [activeTransactionId, setActiveTransactionId] = useState<number | null>(null);
-  const [refundTransaction, setRefundTransaction] = useState<PaymentTransactionItem | null>(null);
-  const [refundAmount, setRefundAmount] = useState('');
   const [invoicePreviewId, setInvoicePreviewId] = useState<number | null>(null);
 
   const selectedInvoice = invoices.find((invoice) => String(invoice.id) === selectedId);
@@ -156,7 +151,7 @@ export default function BillingPage() {
       );
       setAmount('');
       setMessage(
-        `Simulated transaction #${data.id} created as PENDING. It has not been applied to the invoice balance.`,
+        `Manual payment #${data.id} recorded and applied to the invoice balance.`,
       );
       await refreshAfterTransaction();
     } catch (err: unknown) {
@@ -167,70 +162,6 @@ export default function BillingPage() {
         Array.isArray(responseMessage)
           ? responseMessage.join(', ')
           : responseMessage || 'Could not create the payment transaction.',
-      );
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const handleSimulateResult = async (
-    transaction: PaymentTransactionItem,
-    status: Extract<PaymentTransactionStatus, 'PAID' | 'FAILED'>,
-  ) => {
-    setMessage('');
-    setError('');
-    setActiveTransactionId(transaction.id);
-    try {
-      await api.patch(
-        `/invoices/${transaction.invoiceId}/payments/${transaction.id}/simulate`,
-        { status },
-      );
-      setMessage(
-        status === 'PAID'
-          ? `Simulated payment #${transaction.id} marked Paid. No real payment was processed.`
-          : `Simulated payment #${transaction.id} marked Failed; the invoice balance is unchanged.`,
-      );
-      await refreshAfterTransaction();
-    } catch (err: unknown) {
-      const responseMessage = (
-        err as { response?: { data?: { message?: string | string[] } } }
-      )?.response?.data?.message;
-      setError(
-        Array.isArray(responseMessage)
-          ? responseMessage.join(', ')
-          : responseMessage || 'Could not update the simulated payment.',
-      );
-    } finally {
-      setActiveTransactionId(null);
-    }
-  };
-
-  const handleRefund = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (!refundTransaction) return;
-
-    setMessage('');
-    setError('');
-    setSubmitting(true);
-    try {
-      const { data } = await api.post<Pick<PaymentTransactionItem, 'id'>>(
-        `/invoices/${refundTransaction.invoiceId}/payments/${refundTransaction.id}/refund`,
-        { amount: Number(refundAmount) },
-      );
-      setRefundTransaction(null);
-      setRefundAmount('');
-      setMessage(
-        `Simulated refund #${data.id} recorded. No real refund was processed.`,
-      );
-      await refreshAfterTransaction();
-    } catch (err: unknown) {
-      const responseMessage = (
-        err as { response?: { data?: { message?: string | string[] } } }
-      )?.response?.data?.message;
-      setError(
-        Array.isArray(responseMessage)
-          ? responseMessage.join(', ')
-          : responseMessage || 'Could not process the simulated refund.',
       );
     } finally {
       setSubmitting(false);
@@ -254,7 +185,7 @@ export default function BillingPage() {
       <header>
         <h2 className="text-2xl font-semibold text-foreground">Payment Management</h2>
         <p className="text-sm text-muted-foreground">
-          Record simulated payments, review transaction history, and track invoice balances.
+          Record in-person cash or card payments and track invoice balances.
         </p>
       </header>
 
@@ -262,7 +193,7 @@ export default function BillingPage() {
         role="note"
         className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-700 dark:text-amber-300"
       >
-        Development simulation only. No payment provider is connected; simulated payments and refunds do not transfer real money. Historical invoice balances are labeled Legacy · unverified in transaction history.
+        Payments are recorded manually after cash or card is received. No payment gateway is connected. Historical invoice balances are labeled Legacy · unverified in transaction history.
       </div>
 
       {message && (
@@ -344,10 +275,10 @@ export default function BillingPage() {
           disabled={submitting || loading || !selectedInvoice || paymentAvailableBalance <= 0}
           className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition hover:bg-primary/90 disabled:opacity-60"
         >
-          {submitting ? 'Creating…' : 'Create simulated payment'}
+          {submitting ? 'Recording…' : 'Record payment'}
         </button>
         <p className="text-xs text-muted-foreground sm:col-span-4">
-          New transactions start Pending. Use the transaction history below to explicitly simulate a Paid or Failed result.
+          Payments are applied immediately to the invoice balance. Partial payments leave the remaining amount due.
         </p>
       </form>
 
@@ -470,7 +401,6 @@ export default function BillingPage() {
                   <th className="px-4 py-3 text-right">Amount</th>
                   <th className="px-4 py-3">Status</th>
                   <th className="px-4 py-3">Mode</th>
-                  <th className="px-4 py-3 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -498,50 +428,12 @@ export default function BillingPage() {
                       </span>
                     </td>
                     <td className="px-4 py-3 text-xs text-muted-foreground">
-                      {transaction.mode === 'SIMULATED' ? 'Simulated · no real transfer' : 'Legacy · unverified'}
+                      {transaction.mode === 'MANUAL'
+                        ? 'Recorded manually'
+                        : 'Legacy · unverified'}
                       {transaction.note && (
                         <p className="mt-1 max-w-xs whitespace-normal">{transaction.note}</p>
                       )}
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      <div className="flex justify-end gap-2">
-                        {transaction.status === 'PENDING' && transaction.mode === 'SIMULATED' && (
-                          <>
-                            <button
-                              type="button"
-                              disabled={activeTransactionId !== null}
-                              onClick={() => void handleSimulateResult(transaction, 'PAID')}
-                              className="text-xs font-medium text-emerald-600 hover:underline disabled:opacity-50 dark:text-emerald-300"
-                            >
-                              Simulate Paid
-                            </button>
-                            <button
-                              type="button"
-                              disabled={activeTransactionId !== null}
-                              onClick={() => void handleSimulateResult(transaction, 'FAILED')}
-                              className="text-xs font-medium text-destructive hover:underline disabled:opacity-50"
-                            >
-                              Simulate Failed
-                            </button>
-                          </>
-                        )}
-                        {transaction.transactionType === 'PAYMENT' &&
-                          transaction.status === 'PAID' &&
-                          transaction.mode === 'SIMULATED' &&
-                          Number(transaction.refundableAmount) > 0 && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setRefundTransaction(transaction);
-                                setRefundAmount(transaction.refundableAmount);
-                              }}
-                              className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
-                            >
-                              <RotateCcw size={13} aria-hidden="true" />
-                              Refund
-                            </button>
-                          )}
-                      </div>
                     </td>
                   </tr>
                 ))}
@@ -550,51 +442,6 @@ export default function BillingPage() {
           </div>
         )}
       </section>
-
-      {refundTransaction && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <button
-            type="button"
-            aria-label="Close refund dialog"
-            onClick={() => setRefundTransaction(null)}
-            className="absolute inset-0 bg-black/60 backdrop-blur-sm"
-          />
-          <section role="dialog" aria-modal="true" aria-labelledby="refund-title" className="relative z-10 w-full max-w-md rounded-xl border border-border bg-card p-5 shadow-xl">
-            <div className="mb-4 flex items-center justify-between">
-              <h3 id="refund-title" className="font-semibold text-card-foreground">Simulate Refund</h3>
-              <button type="button" aria-label="Close refund dialog" onClick={() => setRefundTransaction(null)}>
-                <X size={18} />
-              </button>
-            </div>
-            <p className="mb-4 text-sm text-muted-foreground">
-              Development simulation only. This will update the invoice balance but will not move real money.
-            </p>
-            <form onSubmit={handleRefund} className="space-y-4">
-              <label className="block text-xs text-muted-foreground">
-                Refund amount (up to {formatCurrency(refundTransaction.refundableAmount)})
-                <input
-                  type="number"
-                  min="0.01"
-                  max={refundTransaction.refundableAmount}
-                  step="0.01"
-                  required
-                  value={refundAmount}
-                  onChange={(event) => setRefundAmount(event.target.value)}
-                  className="mt-1 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground"
-                />
-              </label>
-              <div className="flex justify-end gap-2">
-                <button type="button" onClick={() => setRefundTransaction(null)} className="rounded-lg border border-border px-3 py-2 text-sm text-foreground">
-                  Cancel
-                </button>
-                <button type="submit" disabled={submitting} className="rounded-lg bg-primary px-3 py-2 text-sm font-medium text-primary-foreground disabled:opacity-60">
-                  {submitting ? 'Processing…' : 'Confirm simulated refund'}
-                </button>
-              </div>
-            </form>
-          </section>
-        </div>
-      )}
 
       {previewInvoice && (
         <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto p-4">

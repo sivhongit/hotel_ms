@@ -82,7 +82,7 @@ export const api = {
   rooms: {
     getAll: () => request('/dashboard/rooms'),
     getBookings: () => request('/reservations'),
-    getRoomById: (id) => request(`/dashboard/rooms/${id}`), // Will need backend endpoint
+    getRoomById: (id) => request(`/dashboard/rooms/${id}`),
     createBooking: (data) => request('/reservations', {
       method: 'POST',
       body: data,

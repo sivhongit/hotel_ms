@@ -1,8 +1,10 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query } from '@nestjs/common';
 import { Can } from '@nestjs/authorization';
+import { Public } from '@nestjs/authentication';
+import { StaffPolicy } from '../auth/staff.policy.js';
 import { DashboardService } from './dashboard.service.js';
 
-@Can.Anyone()
+@Can(StaffPolicy, 'authorize')
 @Controller('dashboard')
 export class DashboardController {
   constructor(private readonly dashboardService: DashboardService) {}
@@ -43,19 +45,36 @@ export class DashboardController {
   }
 
   @Get('rooms')
+  @Can.Anyone()
+  @Public()
   async getRooms() {
     return this.dashboardService.getRooms();
   }
 
   @Get('room-types')
+  @Can.Anyone()
+  @Public()
   async getRoomTypes() {
     return this.dashboardService.getRoomTypes();
+  }
+
+  @Get('rooms/:id')
+  @Can.Anyone()
+  @Public()
+  async getRoomById(@Param('id') id: string) {
+    return this.dashboardService.getRoomById(Number(id));
   }
 
   @Post('rooms')
   @HttpCode(201)
   async createRoom(@Body() dto: { roomNumber: string; roomTypeId: number; floor?: number }) {
     return this.dashboardService.createRoom(dto);
+  }
+
+  @Post('room-types')
+  @HttpCode(201)
+  async createRoomType(@Body() dto: { name: string; bedCount: number; pricePerNight: number }) {
+    return this.dashboardService.createRoomType(dto);
   }
 
   @Patch('rooms/:id')

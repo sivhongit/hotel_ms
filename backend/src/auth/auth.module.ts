@@ -7,6 +7,7 @@ import { CredentialsService } from './credentials.service.js';
 import { JwtAuth } from './jwt-auth.provider.js';
 import { UsersService } from './users.service.js';
 import { AdminPolicy } from './admin.policy.js';
+import { StaffPolicy } from './staff.policy.js';
 
 @Module({
   imports: [
@@ -31,7 +32,8 @@ import { AdminPolicy } from './admin.policy.js';
     UsersService,
     JwtAuth,
     AdminPolicy,
+    StaffPolicy,
   ],
-  exports: [UsersService, CredentialsService, AdminPolicy],
+  exports: [UsersService, CredentialsService, AdminPolicy, StaffPolicy],
 })
 export class AuthModule {}

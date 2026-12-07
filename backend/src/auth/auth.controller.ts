@@ -8,6 +8,9 @@ import {
   HttpException,
   Req,
   Query,
+  BadRequestException,
+  UnauthorizedException,
+  Patch,
 } from '@nestjs/common';
 import { TokenService, CurrentUser, Public } from '@nestjs/authentication';
 import { Can } from '@nestjs/authorization';
@@ -31,7 +34,7 @@ export class AuthController {
     @Req() req: { headers: Record<string, string | undefined> },
     @Body() body: { email: string; password: string },
   ): Promise<{ accessToken: string; refreshToken: string; user: Omit<User, 'passwordHash'> }> {
-    const user = await this.credentials.verify(body.email, body.password);
+    const user = await this.credentials.verify(body.email.trim().toLowerCase(), body.password);
     if (!user) {
       throw new HttpException('Invalid email or password', HttpStatus.UNAUTHORIZED);
     }
@@ -50,12 +53,7 @@ export class AuthController {
     return {
       accessToken,
       refreshToken,
-      user: {
-        id: user.id,
-        username: user.username,
-        email: user.email,
-        role: user.role,
-      },
+      user: this.toPublicUser(user),
     };
   }
 
@@ -63,15 +61,43 @@ export class AuthController {
   @Post('register')
   @HttpCode(HttpStatus.CREATED)
   async register(
-    @Body() body: { username?: string; email: string; password: string },
+    @Body() body: {
+      username?: string;
+      email: string;
+      password: string;
+      firstName: string;
+      lastName: string;
+      phone: string;
+      idNumber: string;
+      emergencyContact: string;
+    },
   ): Promise<{ accessToken: string; refreshToken: string; user: Omit<User, 'passwordHash'> }> {
-    const existing = await this.users.findByEmail(body.email);
+    const email = body.email.trim().toLowerCase();
+    if (
+      !body.firstName?.trim() || !body.lastName?.trim() || !body.phone?.trim() ||
+      !body.idNumber?.trim() || !body.emergencyContact?.trim() || !body.password
+    ) {
+      throw new BadRequestException(
+        'Name, phone, passport or ID, emergency contact, and password are required',
+      );
+    }
+
+    const existing = await this.users.findByEmail(email);
     if (existing) {
       throw new HttpException('Email already registered', HttpStatus.CONFLICT);
     }
 
-    const username = body.username?.trim() || body.email.split('@')[0];
-    const user = await this.users.create(username, body.email, body.password);
+    const username = body.username?.trim() || email.split('@')[0];
+    const user = await this.users.createCustomer(
+      username,
+      email,
+      body.password,
+      body.firstName.trim(),
+      body.lastName.trim(),
+      body.phone.trim(),
+      body.idNumber.trim(),
+      body.emergencyContact.trim(),
+    );
 
     const { accessToken, refreshToken } = await this.tokens.issue(String(user.id), {
       method: 'password',
@@ -80,12 +106,7 @@ export class AuthController {
     return {
       accessToken,
       refreshToken,
-      user: {
-        id: user.id,
-        username: user.username,
-        email: user.email,
-        role: user.role,
-      },
+      user: this.toPublicUser(user),
     };
   }
 
@@ -107,19 +128,63 @@ export class AuthController {
     await this.tokens.revoke(refreshToken);
   }
 
+  @Patch('password')
+  @Can.Anyone()
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async changePassword(
+    @CurrentUser() user: User | null,
+    @Body() body: { currentPassword: string; newPassword: string },
+  ): Promise<void> {
+    if (!user) throw new UnauthorizedException();
+    if (!body.currentPassword || body.newPassword?.length < 8) {
+      throw new BadRequestException('Enter your current password and a new password of at least 8 characters');
+    }
+    const valid = await this.credentials.verify(user.email, body.currentPassword);
+    if (!valid) throw new UnauthorizedException('Current password is incorrect');
+    await this.users.setPassword(user.id, body.newPassword);
+  }
+
   @Get('me')
   @Can.Anyone()
   @HttpCode(HttpStatus.OK)
-  me(@CurrentUser() user: User): Omit<User, 'passwordHash'> {
-    return {
-      id: user.id,
-      username: user.username,
-      email: user.email,
-      role: user.role,
-    };
+  me(@CurrentUser() user: User | null): Omit<User, 'passwordHash'> {
+    if (!user) throw new UnauthorizedException();
+    return this.toPublicUser(user);
+  }
+
+  private toPublicUser(user: User): Omit<User, 'passwordHash'> {
+    const { passwordHash: _passwordHash, ...publicUser } = user;
+    return publicUser;
   }
 
   // Admin endpoints
+  @Can(AdminPolicy, 'authorize')
+  @Post('admin/users')
+  @HttpCode(HttpStatus.CREATED)
+  async createStaffUser(
+    @Body() body: {
+      username: string;
+      email: string;
+      password: string;
+      role: 'ADMIN' | 'RECEPTIONIST' | 'HOUSEKEEPING';
+    },
+  ): Promise<UserSummary> {
+    const email = body.email?.trim().toLowerCase();
+    const username = body.username?.trim();
+    if (!username || !email || !body.password || body.password.length < 8) {
+      throw new BadRequestException('Username, valid email, and a password of at least 8 characters are required');
+    }
+    if (!['ADMIN', 'RECEPTIONIST', 'HOUSEKEEPING'].includes(body.role)) {
+      throw new BadRequestException('Choose an admin, receptionist, or housekeeping role');
+    }
+    if (await this.users.findByEmail(email)) {
+      throw new HttpException('Email already registered', HttpStatus.CONFLICT);
+    }
+    const user = await this.users.create(username, email, body.password, body.role);
+    const { passwordHash: _passwordHash, ...summary } = user;
+    return summary;
+  }
+
   @Can(AdminPolicy, 'authorize')
   @Get('admin/users')
   @HttpCode(HttpStatus.OK)

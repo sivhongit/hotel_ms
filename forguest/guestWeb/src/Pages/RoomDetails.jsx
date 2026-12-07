@@ -33,7 +33,7 @@ export default function RoomDetails() {
       setLoading(true)
       setError(null)
       try {
-        const data = await api.dashboard.getRoomById(Number(id))
+        const data = await api.rooms.getRoomById(Number(id))
         if (!data) {
           setError('Room not found')
           return

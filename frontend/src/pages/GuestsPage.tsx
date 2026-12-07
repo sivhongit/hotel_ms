@@ -9,6 +9,7 @@ export default function GuestsPage() {
   const [viewingHistoryId, setViewingHistoryId] = useState<number | null>(null);
   const [guestHistory, setGuestHistory] = useState<GuestHistory | null>(null);
   const [historyLoading, setHistoryLoading] = useState(false);
+  const [deletingGuestId, setDeletingGuestId] = useState<number | null>(null);
 
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
@@ -84,6 +85,32 @@ export default function GuestsPage() {
   const closeHistory = () => {
     setViewingHistoryId(null);
     setGuestHistory(null);
+  };
+
+  const handleDelete = async (guest: GuestItem) => {
+    const name = `${guest.firstName} ${guest.lastName}`;
+    if (!window.confirm(`Delete ${name}? Guests with online accounts or reservation history cannot be deleted.`)) {
+      return;
+    }
+
+    setMessage('');
+    setError('');
+    setDeletingGuestId(guest.id);
+    try {
+      await api.delete(`/guests/${guest.id}`);
+      if (editingId === guest.id) resetForm();
+      setMessage(`${name} was deleted.`);
+      await loadGuests();
+    } catch (err: unknown) {
+      const responseMessage =
+        (err as { response?: { data?: { message?: string | string[] } } })?.response?.data
+          ?.message || 'Could not delete guest.';
+      setError(
+        Array.isArray(responseMessage) ? responseMessage.join(', ') : String(responseMessage),
+      );
+    } finally {
+      setDeletingGuestId(null);
+    }
   };
 
   const handleSubmit = async (e: FormEvent) => {
@@ -251,6 +278,7 @@ export default function GuestsPage() {
                 <td className="px-4 py-3 text-muted-foreground">{g.email || '—'}</td>
                 <td className="px-4 py-3 text-right">
                   <button
+                    type="button"
                     onClick={() => handleViewHistory(g.id)}
                     disabled={historyLoading && viewingHistoryId === g.id}
                     className="rounded-md bg-sky-500/15 border border-sky-500/30 px-2.5 py-1 text-xs text-sky-600 hover:bg-sky-500/25 cursor-pointer font-medium disabled:opacity-50 mr-2"
@@ -258,10 +286,20 @@ export default function GuestsPage() {
                     {historyLoading && viewingHistoryId === g.id ? 'Loading...' : 'History'}
                   </button>
                   <button
+                    type="button"
                     onClick={() => handleStartEdit(g)}
+                    disabled={deletingGuestId !== null}
                     className="rounded-md bg-primary/15 border border-primary/30 px-2.5 py-1 text-xs text-primary hover:bg-primary/25 cursor-pointer font-medium"
                   >
                     Edit
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDelete(g)}
+                    disabled={deletingGuestId !== null}
+                    className="rounded-md bg-rose-500/15 border border-rose-500/30 px-2.5 py-1 text-xs text-rose-600 hover:bg-rose-500/25 cursor-pointer font-medium disabled:opacity-50 ml-2"
+                  >
+                    {deletingGuestId === g.id ? 'Deleting...' : 'Delete'}
                   </button>
                 </td>
               </tr>
